@@ -35,7 +35,7 @@ public class DatabaseConnection {
                 user = "root";
                 password = "root";
             }
-            
+
             // Explicitly load the MySQL JDBC Driver class to verify driver availability
             Class.forName("com.mysql.cj.jdbc.Driver");
         } catch (IOException | ClassNotFoundException e) {

@@ -6,11 +6,11 @@ package com.bank.exception;
  * handle the case where a search or operation is performed on a non-existent customer.
  */
 public class CustomerNotFoundException extends Exception {
-    
+
     public CustomerNotFoundException(String message) {
         super(message);
     }
-    
+
     public CustomerNotFoundException(String message, Throwable cause) {
         super(message, cause);
     }

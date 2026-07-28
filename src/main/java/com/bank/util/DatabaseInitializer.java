@@ -12,7 +12,7 @@ import java.util.stream.Collectors;
 
 /**
  * Utility class to programmatically initialize the MySQL database schema.
- * Connects to the database server, creates the database if missing, 
+ * Connects to the database server, creates the database if missing,
  * and executes the schema DDL/DML statements.
  */
 public class DatabaseInitializer {
@@ -35,7 +35,7 @@ public class DatabaseInitializer {
                 user = "root";
                 password = "root";
             }
-            
+
             // Extract the server URL (without the database name) to allow database creation
             // e.g., jdbc:mysql://localhost:3306/bank_db?... -> jdbc:mysql://localhost:3306/?...
             serverUrl = dbUrl.replace("/bank_db", "/");
@@ -52,14 +52,14 @@ public class DatabaseInitializer {
      */
     public static void initializeDatabase() {
         System.out.println("[DB INIT] Checking database connection and initializing schema...");
-        
+
         // Step 1: Connect to server without database to create the database if not exists
         try (Connection conn = DriverManager.getConnection(serverUrl, user, password);
              Statement stmt = conn.createStatement()) {
-            
+
             stmt.executeUpdate("CREATE DATABASE IF NOT EXISTS bank_db;");
             System.out.println("[DB INIT] Database 'bank_db' verified/created.");
-            
+
         } catch (Exception e) {
             System.err.println("[DB INIT ERROR] Failed to connect to MySQL database server at localhost:3306.");
             System.err.println("[DB INIT ERROR] Please ensure MySQL Server is installed, running, and credentials (root/root) are correct.");
@@ -70,7 +70,7 @@ public class DatabaseInitializer {
         try (Connection conn = DriverManager.getConnection(dbUrl, user, password);
              Statement stmt = conn.createStatement();
              InputStream input = DatabaseInitializer.class.getClassLoader().getResourceAsStream("db_schema.sql")) {
-            
+
             if (input == null) {
                 throw new DatabaseException("Could not find db_schema.sql in resource path.");
             }
@@ -93,7 +93,7 @@ public class DatabaseInitializer {
                 }
             }
             System.out.println("[DB INIT] Database schema initialization successful. Executed " + count + " SQL queries.");
-            
+
         } catch (Exception e) {
             throw new DatabaseException("Failed to run db_schema.sql initialization script: " + e.getMessage(), e);
         }

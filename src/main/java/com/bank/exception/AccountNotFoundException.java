@@ -5,11 +5,11 @@ package com.bank.exception;
  * Enforces compile-time handling for account queries that return empty records.
  */
 public class AccountNotFoundException extends Exception {
-    
+
     public AccountNotFoundException(String message) {
         super(message);
     }
-    
+
     public AccountNotFoundException(String message, Throwable cause) {
         super(message, cause);
     }
