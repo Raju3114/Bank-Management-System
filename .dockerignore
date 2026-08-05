@@ -1,0 +1,22 @@
+# Version control / tooling
+.git
+.claude
+
+# Build outputs
+target
+node_modules
+frontend/dist
+frontend/node_modules
+
+# Logs
+*.log
+err.log
+out.log
+
+# Secrets / local config (never ship these into an image)
+db.local.properties
+.env
+.env.local
+.env.*.local
+frontend/.env
+frontend/.env.local

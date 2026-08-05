@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { apiFetch } from '../lib/api';
 
 interface StatementsProps {
   showToast: (msg: string, type?: 'success' | 'error') => void;
@@ -33,7 +34,7 @@ export const Statements: React.FC<StatementsProps> = ({ showToast, role }) => {
     setQueriedAcc(queryAcc);
 
     try {
-      const res = await fetch(
+      const res = await apiFetch(
         `/api/transactions/history?accountNumber=${encodeURIComponent(queryAcc)}`,
         {
           headers: { 'X-User-Role': role }

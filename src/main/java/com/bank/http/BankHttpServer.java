@@ -18,23 +18,79 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.*;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
  * Built-in zero-dependency Java HTTP Server.
- * Hosts REST API endpoints and serves static UI files (HTML, CSS, JS) from the 'frontend' directory.
+ * Hosts REST API endpoints and serves the built static UI (HTML, CSS, JS) from the
+ * 'frontend' directory (preferring the production build at 'frontend/dist').
  * Explaining raw HttpServer in interviews proves deep grasp of Java networking and HTTP principles.
  */
 public class BankHttpServer {
+
+    private static final int DEFAULT_PORT = 8080;
+
+    private static final String FRONTEND_DEV_DIR = "frontend";
+    private static final String FRONTEND_BUILD_DIR = "frontend" + File.separator + "dist";
 
     private static HttpServer server;
     private static CustomerService customerService;
     private static AccountService accountService;
     private static TransactionService transactionService;
 
+    /**
+     * Listening port: uses the hosting platform's PORT environment variable when set,
+     * otherwise falls back to the default development port 8080.
+     */
+    private static final int PORT = resolvePort();
+
+    /**
+     * Frontend directory that actually exists: the production build ('frontend/dist')
+     * when present, otherwise the raw source ('frontend') for local development.
+     */
+    private static final String FRONTEND_DIR = resolveFrontendDir();
+
+    /**
+     * Allowed CORS origin. When FRONTEND_URL is set, only that origin is allowed;
+     * otherwise the Vite dev server origin (http://localhost:5173) is allowed for
+     * local development. Same-origin requests never need CORS.
+     */
+    private static final String FRONTEND_URL = System.getenv("FRONTEND_URL");
+
     private BankHttpServer() {}
+
+    private static int resolvePort() {
+        String portEnv = System.getenv("PORT");
+        if (portEnv != null && !portEnv.trim().isEmpty()) {
+            try {
+                int port = Integer.parseInt(portEnv.trim());
+                if (port > 0 && port <= 65535) {
+                    System.out.println("[HTTP SERVER] Using PORT environment variable: " + port);
+                    return port;
+                }
+                System.err.println("[HTTP SERVER WARN] Invalid PORT value '" + portEnv
+                        + "'. Falling back to default port " + DEFAULT_PORT + ".");
+            } catch (NumberFormatException e) {
+                System.err.println("[HTTP SERVER WARN] Invalid PORT value '" + portEnv
+                        + "'. Falling back to default port " + DEFAULT_PORT + ".");
+            }
+        }
+        return DEFAULT_PORT;
+    }
+
+    private static String resolveFrontendDir() {
+        Path dist = Paths.get(FRONTEND_BUILD_DIR);
+        if (Files.isDirectory(dist)) {
+            System.out.println("[HTTP SERVER] Serving built frontend from: " + dist.toAbsolutePath());
+            return FRONTEND_BUILD_DIR;
+        }
+        return FRONTEND_DEV_DIR;
+    }
 
     /**
      * Bootstraps and starts the HTTP server in a background daemon thread.
@@ -45,9 +101,9 @@ public class BankHttpServer {
         transactionService = txnService;
 
         try {
-            // Start server on port 8080
-            server = HttpServer.create(new InetSocketAddress(8080), 0);
-            
+            // Bind to the wildcard address so containers/hosts can reach the server
+            server = HttpServer.create(new InetSocketAddress(PORT), 0);
+
             // 1. API Endpoint Mappings
             server.createContext("/api/reports", new ReportsHandler());
             server.createContext("/api/customers", new CustomersHandler());
@@ -63,8 +119,8 @@ public class BankHttpServer {
             // Run on a separate executor thread so it doesn't block the console UI
             server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool());
             server.start();
-            System.out.println("\n[HTTP SERVER] Running successfully. Open: http://localhost:8080/ in your browser.\n");
-            
+            System.out.println("\n[HTTP SERVER] Running successfully. Open: http://localhost:" + PORT + "/ in your browser.\n");
+
         } catch (IOException e) {
             System.err.println("[HTTP SERVER ERROR] Failed to start HTTP server: " + e.getMessage());
         }
@@ -79,16 +135,33 @@ public class BankHttpServer {
         }
     }
 
-    // Helper: Configure CORS headers for all browser clients
+    /**
+     * Helper: Configure CORS headers and answer preflight OPTIONS requests.
+     * CORS headers are only emitted for browsers that actually send an Origin header.
+     */
     private static void handleCorsAndOptions(HttpExchange exchange) throws IOException {
-        exchange.getResponseHeaders().set("Access-Control-Allow-Origin", "*");
+        String origin = exchange.getRequestHeaders().getFirst("Origin");
+        if (origin != null && !origin.isEmpty() && isAllowedOrigin(origin)) {
+            exchange.getResponseHeaders().set("Access-Control-Allow-Origin", origin);
+            exchange.getResponseHeaders().set("Vary", "Origin");
+        }
         exchange.getResponseHeaders().set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
         exchange.getResponseHeaders().set("Access-Control-Allow-Headers", "Content-Type, X-User-Role");
-        
+        exchange.getResponseHeaders().set("Access-Control-Max-Age", "86400");
+
         if ("OPTIONS".equalsIgnoreCase(exchange.getRequestMethod())) {
             exchange.sendResponseHeaders(204, -1); // 204 No Content for preflight OPTIONS
             exchange.close();
         }
+    }
+
+    private static boolean isAllowedOrigin(String origin) {
+        if (FRONTEND_URL != null && !FRONTEND_URL.trim().isEmpty()) {
+            // Production: only the explicitly configured frontend origin is allowed.
+            return origin.equalsIgnoreCase(FRONTEND_URL.trim());
+        }
+        // Development default: allow the Vite dev server.
+        return origin.startsWith("http://localhost:5173") || origin.startsWith("http://127.0.0.1:5173");
     }
 
     // Helper: Read request body
@@ -114,29 +187,91 @@ public class BankHttpServer {
         sendJson(exchange, status, json);
     }
 
+    // Helper: Send a static file with the given content type
+    private static void sendFile(HttpExchange exchange, File file, String contentType) throws IOException {
+        exchange.getResponseHeaders().set("Content-Type", contentType);
+        exchange.getResponseHeaders().set("Cache-Control", "no-cache");
+        exchange.sendResponseHeaders(200, file.length());
+        try (OutputStream os = exchange.getResponseBody();
+             FileInputStream fis = new FileInputStream(file)) {
+            byte[] buffer = new byte[8192];
+            int bytesRead;
+            while ((bytesRead = fis.read(buffer)) != -1) {
+                os.write(buffer, 0, bytesRead);
+            }
+        }
+    }
+
+    private static String contentTypeFor(String path) {
+        String lower = path.toLowerCase();
+        if (lower.endsWith(".html") || lower.endsWith(".htm")) return "text/html; charset=utf-8";
+        if (lower.endsWith(".css")) return "text/css; charset=utf-8";
+        if (lower.endsWith(".js") || lower.endsWith(".mjs")) return "application/javascript; charset=utf-8";
+        if (lower.endsWith(".json") || lower.endsWith(".map")) return "application/json; charset=utf-8";
+        if (lower.endsWith(".svg")) return "image/svg+xml";
+        if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+        if (lower.endsWith(".gif")) return "image/gif";
+        if (lower.endsWith(".webp")) return "image/webp";
+        if (lower.endsWith(".ico")) return "image/x-icon";
+        if (lower.endsWith(".woff")) return "font/woff";
+        if (lower.endsWith(".woff2")) return "font/woff2";
+        if (lower.endsWith(".ttf")) return "font/ttf";
+        if (lower.endsWith(".wasm")) return "application/wasm";
+        if (lower.endsWith(".txt")) return "text/plain; charset=utf-8";
+        return "application/octet-stream";
+    }
+
+    private static boolean hasFileExtension(String path) {
+        String name = path.substring(path.lastIndexOf('/') + 1);
+        return name.contains(".");
+    }
+
     // --- HANDLERS ---
 
-    // 1. Static Files Handler (serves index.html, styles.css, script.js)
+    // 1. Static Files Handler (serves index.html, built assets, favicons)
     private static class StaticFileHandler implements HttpHandler {
         @Override
         public void handle(HttpExchange exchange) throws IOException {
+            String method = exchange.getRequestMethod();
+            if (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) {
+                sendError(exchange, 405, "Method Not Allowed");
+                return;
+            }
+
             String path = exchange.getRequestURI().getPath();
+
+            // Guard against path traversal
+            if (path.contains("..") || path.contains("\\")) {
+                sendError(exchange, 400, "Bad Request");
+                return;
+            }
+
             if (path.equals("/")) {
                 path = "/index.html";
             }
 
-            // Map content types
-            String contentType = "text/plain";
-            if (path.endsWith(".html")) contentType = "text/html; charset=utf-8";
-            else if (path.endsWith(".css")) contentType = "text/css; charset=utf-8";
-            else if (path.endsWith(".js")) contentType = "application/javascript; charset=utf-8";
-
-            // Resolve file location relative to application run root
-            String fileLocation = "frontend" + path;
-            File file = new File(fileLocation);
+            // Resolve file location relative to the served frontend directory
+            File file = new File(FRONTEND_DIR + path);
 
             if (!file.exists() || file.isDirectory()) {
-                // If api call slips, send 404, else fallback
+                // Serve the SVG favicon under the legacy /favicon.ico name so browsers
+                // that still probe for it do not produce a 404 in the console.
+                if (path.equals("/favicon.ico")) {
+                    File svgFavicon = new File(FRONTEND_DIR + "/favicon.svg");
+                    if (svgFavicon.exists()) {
+                        sendFile(exchange, svgFavicon, "image/x-icon");
+                        return;
+                    }
+                }
+                // SPA fallback: unknown non-asset routes render the single page app.
+                if (!hasFileExtension(path)) {
+                    File index = new File(FRONTEND_DIR + "/index.html");
+                    if (index.exists()) {
+                        sendFile(exchange, index, "text/html; charset=utf-8");
+                        return;
+                    }
+                }
                 String res = "404 Not Found - Static File missing at: " + file.getAbsolutePath();
                 exchange.sendResponseHeaders(404, res.length());
                 try (OutputStream os = exchange.getResponseBody()) {
@@ -145,16 +280,7 @@ public class BankHttpServer {
                 return;
             }
 
-            exchange.getResponseHeaders().set("Content-Type", contentType);
-            exchange.sendResponseHeaders(200, file.length());
-            try (OutputStream os = exchange.getResponseBody();
-                 FileInputStream fis = new FileInputStream(file)) {
-                byte[] buffer = new byte[4096];
-                int bytesRead;
-                while ((bytesRead = fis.read(buffer)) != -1) {
-                    os.write(buffer, 0, bytesRead);
-                }
-            }
+            sendFile(exchange, file, contentTypeFor(path));
         }
     }
 

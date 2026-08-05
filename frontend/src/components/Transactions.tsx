@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Lock } from 'lucide-react';
+import { apiFetch } from '../lib/api';
 
 interface TransactionsProps {
   showToast: (msg: string, type?: 'success' | 'error') => void;
@@ -29,7 +30,7 @@ export const Transactions: React.FC<TransactionsProps> = ({ showToast, role }) =
     }
 
     try {
-      const res = await fetch('/api/transactions/deposit', {
+      const res = await apiFetch('/api/transactions/deposit', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -58,7 +59,7 @@ export const Transactions: React.FC<TransactionsProps> = ({ showToast, role }) =
     }
 
     try {
-      const res = await fetch('/api/transactions/withdraw', {
+      const res = await apiFetch('/api/transactions/withdraw', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -91,7 +92,7 @@ export const Transactions: React.FC<TransactionsProps> = ({ showToast, role }) =
     }
 
     try {
-      const res = await fetch('/api/transactions/transfer', {
+      const res = await apiFetch('/api/transactions/transfer', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

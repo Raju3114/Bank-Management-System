@@ -39,6 +39,8 @@ public class ConsoleUI {
 
     /**
      * Entry loop to run the CLI console menu.
+     * Safely terminates when standard input is closed or unavailable (headless deployment)
+     * instead of crashing with a {@link java.util.NoSuchElementException}.
      */
     public void start() {
         boolean exit = false;
@@ -85,18 +87,24 @@ public class ConsoleUI {
                     default:
                         MenuUtil.printWarning("Invalid choice. Please select between 1 and 10.");
                 }
+
+                if (!exit) {
+                    System.out.println("\nPress Enter to continue...");
+                    scanner.nextLine();
+                }
+            } catch (java.util.NoSuchElementException e) {
+                // stdin closed / unavailable (e.g., headless deployment): stop the loop gracefully
+                System.out.println();
+                System.out.println("Console UI stopped: standard input is not available.");
+                exit = true;
             } catch (Exception e) {
                 MenuUtil.printError("Unexpected system error occurred: " + e.getMessage());
-            }
-            if (!exit) {
-                System.out.println("\nPress Enter to continue...");
-                scanner.nextLine();
             }
         }
     }
 
     private void displayMainMenu() {
-        MenuUtil.printHeader("FINCORE BANKING PORTAL");
+        MenuUtil.printHeader("NovaBank BANKING PORTAL");
         MenuUtil.printMenuOption("1", "Create Customer Profile");
         MenuUtil.printMenuOption("2", "Open New Bank Account");
         MenuUtil.printMenuOption("3", "Deposit Funds");

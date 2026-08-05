@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { apiFetch } from '../lib/api';
 
 interface AccountsProps {
   showToast: (msg: string, type?: 'success' | 'error') => void;
@@ -33,7 +34,7 @@ export const Accounts: React.FC<AccountsProps> = ({ showToast, role }) => {
         url += `?customerId=${encodeURIComponent(filterId)}`;
       }
 
-      const res = await fetch(url, {
+      const res = await apiFetch(url, {
         headers: { 'X-User-Role': role }
       });
       
@@ -83,7 +84,7 @@ export const Accounts: React.FC<AccountsProps> = ({ showToast, role }) => {
     }
 
     try {
-      const res = await fetch('/api/accounts', {
+      const res = await apiFetch('/api/accounts', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

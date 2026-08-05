@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { apiFetch } from '../lib/api';
 
 interface CustomersProps {
   showToast: (msg: string, type?: 'success' | 'error') => void;
@@ -32,7 +33,7 @@ export const Customers: React.FC<CustomersProps> = ({ showToast, role }) => {
       if (query) {
         url += `?name=${encodeURIComponent(query)}`;
       }
-      const res = await fetch(url, {
+      const res = await apiFetch(url, {
         headers: { 'X-User-Role': role }
       });
       if (!res.ok) throw new Error('Failed to load customer list');
@@ -57,7 +58,7 @@ export const Customers: React.FC<CustomersProps> = ({ showToast, role }) => {
     }
 
     try {
-      const res = await fetch('/api/customers', {
+      const res = await apiFetch('/api/customers', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

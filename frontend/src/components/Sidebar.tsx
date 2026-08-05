@@ -19,7 +19,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activePanel, setActivePanel })
     <aside className="sidebar">
       <div className="brand">
         <span className="logo-icon">🏦</span>
-        <h2>FinCore</h2>
+        <h2>NovaBank</h2>
       </div>
       <nav className="nav-menu">
         {menuItems.map((item) => {

@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Users, CreditCard, DollarSign, Activity, Lock } from 'lucide-react';
+import { apiFetch } from '../lib/api';
 
 interface OverviewProps {
   showToast: (msg: string, type?: 'success' | 'error') => void;
@@ -37,7 +38,7 @@ export const Overview: React.FC<OverviewProps> = ({ showToast, role }) => {
     setLoading(true);
     try {
       // Fetch report aggregates with role header
-      const repRes = await fetch('/api/reports', {
+      const repRes = await apiFetch('/api/reports', {
         headers: { 'X-User-Role': role }
       });
       
@@ -53,7 +54,7 @@ export const Overview: React.FC<OverviewProps> = ({ showToast, role }) => {
       setIsAuthorized(true);
 
       // Fetch global transaction ledger
-      const txRes = await fetch('/api/transactions/history', {
+      const txRes = await apiFetch('/api/transactions/history', {
         headers: { 'X-User-Role': role }
       });
       if (txRes.ok) {

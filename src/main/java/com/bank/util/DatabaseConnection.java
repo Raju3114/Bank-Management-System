@@ -1,45 +1,31 @@
 package com.bank.util;
 
 import com.bank.exception.DatabaseException;
-import java.io.IOException;
-import java.io.InputStream;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
-import java.util.Properties;
 
 /**
  * Utility class to manage database connections using JDBC.
- * It loads the connection details from 'db.properties' in the classpath.
- * Explains standard JDBC Connection lifecycle in interviews.
+ * Connection details are resolved by {@link DbConfig}, which reads environment
+ * variables ({@code DB_HOST}, {@code DB_PORT}, {@code DB_NAME}, {@code DB_USER},
+ * {@code DB_PASSWORD}), an optional git-ignored {@code db.local.properties} override,
+ * or the committed {@code db.properties} placeholder defaults.
+ *
+ * <p>Explains standard JDBC Connection lifecycle in interviews.
  */
 public class DatabaseConnection {
 
-    private static String url;
-    private static String user;
-    private static String password;
+    private static final String JDBC_URL = DbConfig.getJdbcUrl();
+    private static final String USER = DbConfig.getUser();
+    private static final String PASSWORD = DbConfig.getPassword();
 
-    // Static initializer to load database properties once when the class is loaded
+    // Static initializer to load the MySQL JDBC Driver once when the class is loaded
     static {
-        Properties properties = new Properties();
-        try (InputStream input = DatabaseConnection.class.getClassLoader().getResourceAsStream("db.properties")) {
-            if (input != null) {
-                properties.load(input);
-                url = properties.getProperty("db.url");
-                user = properties.getProperty("db.user");
-                password = properties.getProperty("db.password");
-            } else {
-                // Fallback to defaults if properties file is missing
-                System.err.println("[WARN] db.properties not found, falling back to default configuration.");
-                url = "jdbc:mysql://localhost:3306/bank_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true";
-                user = "root";
-                password = "root";
-            }
-
-            // Explicitly load the MySQL JDBC Driver class to verify driver availability
+        try {
             Class.forName("com.mysql.cj.jdbc.Driver");
-        } catch (IOException | ClassNotFoundException e) {
-            throw new DatabaseException("Failed to initialize JDBC Driver or load db.properties", e);
+        } catch (ClassNotFoundException e) {
+            throw new DatabaseException("MySQL JDBC Driver not found on classpath", e);
         }
     }
 
@@ -55,9 +41,15 @@ public class DatabaseConnection {
      */
     public static Connection getConnection() {
         try {
-            return DriverManager.getConnection(url, user, password);
+            return DriverManager.getConnection(JDBC_URL, USER, PASSWORD);
         } catch (SQLException e) {
-            throw new DatabaseException("Failed to connect to the MySQL database. Please verify if the database is running and credentials are correct.", e);
+            throw new DatabaseException(
+                    "Failed to connect to MySQL at " + hostPort() + ". Verify that MySQL is running and "
+                    + "DB_HOST / DB_PORT / DB_NAME / DB_USER / DB_PASSWORD are correct.", e);
         }
+    }
+
+    private static String hostPort() {
+        return DbConfig.getHost() + ":" + DbConfig.getPort();
     }
 }

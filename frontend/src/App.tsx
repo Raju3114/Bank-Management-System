@@ -56,7 +56,7 @@ export const App: React.FC = () => {
       <main className="main-content">
         {/* Header */}
         <header className="app-header">
-          <h1>{panelTitles[activePanel] || 'FinCore Bank Portal'}</h1>
+          <h1>{panelTitles[activePanel] || 'NovaBank Bank Portal'}</h1>
           <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
             <div className="form-group" style={{ margin: 0, flexDirection: 'row', alignItems: 'center', gap: '8px' }}>
               <label htmlFor="role-select" style={{ fontSize: '12px', whiteSpace: 'nowrap' }}>Active Role:</label>

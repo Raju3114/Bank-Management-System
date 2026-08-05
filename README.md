@@ -249,20 +249,30 @@ bank-management-system/
 
 ```bash
 # 1. Configure database credentials
-#    Edit src/main/resources/db.properties with your MySQL username and password
+#    Prefer environment variables:
+#      DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD
+#    Or create a git-ignored db.local.properties in the project root:
+#      db.host=localhost / db.port=3306 / db.name=bank_db / db.user=root / db.password=...
+#    (src/main/resources/db.properties contains placeholders only — never real passwords)
 
 # 2. Build the project
 mvn clean package
 
-# 3. Run the application (starts HTTP server on port 8080 + Console CLI)
+# 3a. Run interactively (starts HTTP server on port 8080 + Console CLI)
 java -jar target/bank-management-system-1.0.0-jar-with-dependencies.jar
+
+# 3b. Run headless / server-only (recommended for deployment)
+java -jar target/bank-management-system-1.0.0-jar-with-dependencies.jar --server-only
+#     or:  APP_MODE=server java -jar target/...-jar-with-dependencies.jar
 ```
 
 The application will automatically:
 - Create the `bank_db` database if it does not exist
 - Execute the schema and seed data from `db_schema.sql`
-- Start the REST API on `http://localhost:8080`
-- Launch the interactive Console CLI
+- Start the REST API on `http://localhost:8080` (or the `PORT` environment variable)
+- Launch the interactive Console CLI (skipped in server-only mode)
+
+> See **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)** for the full production/deployment guide.
 
 ### Frontend
 
@@ -332,7 +342,7 @@ mvn test
 
 - **Spring Boot migration** — Replace manual DI and HttpServer with Spring Boot for production-grade REST APIs
 - **JWT Authentication** — Secure endpoints with token-based auth and user roles
-- **Docker** — Containerize backend, frontend, and database for one-command deployment
+- **Docker Compose** — Containerize the MySQL database alongside the app for one-command deployment (a single-service `Dockerfile` is already provided)
 - **HikariCP Connection Pooling** — Replace single `DriverManager.getConnection()` with a production connection pool
 - **Logging** — Add SLF4J + Logback for structured logging with log levels and rotation
 - **CI/CD** — GitHub Actions for automated testing and deployment

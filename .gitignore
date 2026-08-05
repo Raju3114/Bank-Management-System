@@ -16,6 +16,15 @@ dist-ssr
 .nitro
 *.local
 
+# Local database credentials override (never commit)
+db.local.properties
+
+# Environment files — commit only .env.example (placeholders)
+.env
+.env.local
+.env.*.local
+!.env.example
+
 # Wrangler / Cloudflare
 .wrangler/
 .dev.vars

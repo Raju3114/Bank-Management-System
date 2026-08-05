@@ -7,66 +7,50 @@ import java.io.InputStreamReader;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Statement;
-import java.util.Properties;
 import java.util.stream.Collectors;
 
 /**
  * Utility class to programmatically initialize the MySQL database schema.
  * Connects to the database server, creates the database if missing,
  * and executes the schema DDL/DML statements.
+ *
+ * <p>Connection settings come from {@link DbConfig} (environment variables
+ * {@code DB_HOST}/{@code DB_PORT}/{@code DB_NAME}/{@code DB_USER}/{@code DB_PASSWORD}
+ * first, then local/property overrides).
  */
 public class DatabaseInitializer {
-
-    private static String serverUrl;
-    private static String dbUrl;
-    private static String user;
-    private static String password;
-
-    static {
-        Properties properties = new Properties();
-        try (InputStream input = DatabaseInitializer.class.getClassLoader().getResourceAsStream("db.properties")) {
-            if (input != null) {
-                properties.load(input);
-                dbUrl = properties.getProperty("db.url");
-                user = properties.getProperty("db.user");
-                password = properties.getProperty("db.password");
-            } else {
-                dbUrl = "jdbc:mysql://localhost:3306/bank_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true";
-                user = "root";
-                password = "root";
-            }
-
-            // Extract the server URL (without the database name) to allow database creation
-            // e.g., jdbc:mysql://localhost:3306/bank_db?... -> jdbc:mysql://localhost:3306/?...
-            serverUrl = dbUrl.replace("/bank_db", "/");
-            Class.forName("com.mysql.cj.jdbc.Driver");
-        } catch (Exception e) {
-            throw new DatabaseException("Failed to load database properties for initialization", e);
-        }
-    }
 
     private DatabaseInitializer() {}
 
     /**
-     * Initializes the database: creates bank_db database and executes DDL tables script.
+     * Initializes the database: creates the configured database and executes the DDL tables script.
      */
     public static void initializeDatabase() {
+        String dbName = DbConfig.getDatabaseName();
+        String serverUrl = DbConfig.buildJdbcUrl("");
+        String dbUrl = DbConfig.getJdbcUrl();
+        String user = DbConfig.getUser();
+        String password = DbConfig.getPassword();
+
         System.out.println("[DB INIT] Checking database connection and initializing schema...");
 
-        // Step 1: Connect to server without database to create the database if not exists
+        // Step 1: Connect to the server (without a database) to create the database if not exists
         try (Connection conn = DriverManager.getConnection(serverUrl, user, password);
              Statement stmt = conn.createStatement()) {
 
-            stmt.executeUpdate("CREATE DATABASE IF NOT EXISTS bank_db;");
-            System.out.println("[DB INIT] Database 'bank_db' verified/created.");
+            String escapedName = dbName.replace("`", "``");
+            stmt.executeUpdate("CREATE DATABASE IF NOT EXISTS `" + escapedName + "`;");
+            System.out.println("[DB INIT] Database '" + dbName + "' verified/created.");
 
         } catch (Exception e) {
-            System.err.println("[DB INIT ERROR] Failed to connect to MySQL database server at localhost:3306.");
-            System.err.println("[DB INIT ERROR] Please ensure MySQL Server is installed, running, and credentials (root/root) are correct.");
+            System.err.println("[DB INIT ERROR] Failed to connect to MySQL database server at "
+                    + DbConfig.getHost() + ":" + DbConfig.getPort() + ".");
+            System.err.println("[DB INIT ERROR] Please ensure MySQL Server is installed and running, and that "
+                    + "DB_HOST / DB_PORT / DB_USER / DB_PASSWORD (or db.local.properties) are correct.");
             throw new DatabaseException("Failed to connect to MySQL server to verify/create database", e);
         }
 
-        // Step 2: Connect directly to bank_db and execute schema script
+        // Step 2: Connect directly to the application database and execute the schema script
         try (Connection conn = DriverManager.getConnection(dbUrl, user, password);
              Statement stmt = conn.createStatement();
              InputStream input = DatabaseInitializer.class.getClassLoader().getResourceAsStream("db_schema.sql")) {
@@ -81,6 +65,9 @@ public class DatabaseInitializer {
                     .map(String::trim)
                     .filter(line -> !line.isEmpty() && !line.startsWith("--") && !line.startsWith("/*"))
                     .collect(Collectors.joining("\n"));
+
+            // Honor a custom DB_NAME (e.g. DB_NAME=my_bank) when running the script
+            schemaSql = schemaSql.replace("bank_db", dbName);
 
             // Split statements by semicolon
             String[] queries = schemaSql.split(";");
